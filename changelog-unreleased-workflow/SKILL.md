@@ -1,11 +1,11 @@
 ---
 name: changelog-unreleased-workflow
 description: >-
-  Maintain CHANGELOG.unreleased.md in psamvault-cli. When the user opens a PR
-  with code changes, read the PR diff, write entries to the unreleased file,
-  and open a separate PR for the changelog update so it merges cleanly alongside
-  the code changes.
-version: 1.2.0
+  Maintain CHANGELOG.unreleased.md in psamvault-cli and psamvault-mcp. When the
+  user opens a PR with code changes, read the PR diff, write entries to the
+  unreleased file, and open a separate PR on docs/changelog-pr-<N> targeting
+  main. The changelog PR is not stacked on the code branch.
+version: 1.3.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -60,9 +60,10 @@ Steps:
    ```bash
    git checkout main && git pull --ff-only origin main
    ```
-4. **Create a changelog branch** named after the PR:
+4. **Create a changelog branch** from `main`, named after the code PR. It is
+   not stacked on the code branch:
    ```bash
-   git checkout -b feat/changelog-pr-<N>
+   git checkout -b docs/changelog-pr-<N>
    ```
 5. **Update `CHANGELOG.unreleased.md`** — categorize entries under the
    appropriate section headers (Added / Fixed / Changed / Tests / Docs).
@@ -71,27 +72,34 @@ Steps:
    ```bash
    git add CHANGELOG.unreleased.md
    git commit -m "docs: add PR #<N> entries to CHANGELOG.unreleased.md"
-   git push origin feat/changelog-pr-<N>
+   git push origin docs/changelog-pr-<N>
    ```
-7. **Open a PR** targeting the user's code branch, not main:
+7. **Open a PR targeting `main`**, not the code branch:
    ```bash
    gh pr create \
      --title "docs: add PR #<N> entries to CHANGELOG.unreleased.md" \
      --body "## Summary
-   Changelog entries for PR #<N> (the feature/fix branch).
+   Changelog entries for PR #<N>.
 
-   Merging this after the code PR goes through ensures both arrive
-   on main together with clean commit history." \
-     --base <user-branch-name> \
-     --head feat/changelog-pr-<N>
+   This branch is independent of the code branch and targets main.
+   It only edits CHANGELOG.unreleased.md." \
+     --base main \
+     --head docs/changelog-pr-<N>
    ```
-8. **Tell the user:** both PRs are ready. **Merge order matters: the changelog
-   PR must merge FIRST (into the code branch), then the code PR merges to
-   main** — the changelog commits ride into main as part of the code branch.
-   Merging the code PR first strands the changelog on the now-closed feature
-   branch (GitHub merges the changelog PR into its base = the code branch,
-   which no longer flows to main). If the code PR is already merged, use
-   Flow B (catch-up targeting main).
+   This is the shape on psamvault-cli (`docs/changelog-pr-109` merged as #110)
+   and on psamvault-mcp (`docs/changelog-pr-<N>` into `main`, including #72).
+8. **Tell the user:** the code PR and the changelog PR both target `main`.
+   Do not retarget the changelog PR onto the code branch. When several
+   changelog PRs are open at once, prefer stacked changelog branches: each
+   contains the previous changelog commit and still targets `main`, so they
+   merge in sequence with no conflicts. psamvault-cli #112, #114, #117, #118,
+   and #121 (Dec 2026) are stacked that way; Psam merges them in the order
+   given in the overview PR (psamvault-cli#119). Changelog PRs opened
+   independently from the same `main` conflict once the first lands, because
+   they insert at the same lines: state a merge sequence, merge in that order,
+   and rebase the next onto `main` after each merge if GitHub reports a
+   conflict. If the code PR is already merged and the unreleased file was
+   never updated, use Flow B.
 
 ### Flow B — Code already merged, catch up
 
@@ -101,16 +109,16 @@ If the user merged the code PR but the unreleased file wasn't updated:
    ```bash
    git checkout main && git pull --ff-only origin main
    ```
-2. **Create a changelog branch:**
+2. **Create a changelog branch** (same name as Flow A; there is no `-catchup` suffix):
    ```bash
-   git checkout -b feat/changelog-pr-<N>-catchup
+   git checkout -b docs/changelog-pr-<N>
    ```
 3. **Update `CHANGELOG.unreleased.md`** with the PR's changes
 4. **Commit and push:**
    ```bash
    git add CHANGELOG.unreleased.md
    git commit -m "docs: add PR #<N> entries to CHANGELOG.unreleased.md"
-   git push origin feat/changelog-pr-<N>-catchup
+   git push origin docs/changelog-pr-<N>
    ```
 5. **Open a PR** targeting main:
    ```bash
@@ -181,16 +189,22 @@ again. Read the file first.
 ## Pitfalls
 
 1. **Never push changelog commits directly to main** — always use a branch + PR
-2. **Target the user's code branch** (Flow A), not main, so both PRs merge cleanly
+2. **Target `main`** on `docs/changelog-pr-<N>`. A changelog PR stacked on the code branch merges into that branch, and the entries miss `main` if the code branch has already merged
 3. **Don't forget to pull first** — stale local = merge conflicts
 4. **Use `--ff-only`** when pulling to catch divergence early
 5. **Read the full diff** — don't guess what changed from the PR title alone
 6. **Deduplicate** — check existing entries in `CHANGELOG.unreleased.md` before adding
-7. **Merge order strands changelogs** (2026-09-06, twice): a changelog PR whose
-   base is the code branch merges INTO that branch — if the code branch already
-   merged to main, the entries never reach main. Verify with `grep` for the
+7. **A stacked changelog PR strands the entries** (2026-09-06, twice): a changelog
+   PR whose base is the code branch merges INTO that branch — if the code branch
+   already merged to main, the entries never reach main. Current PRs avoid that
+   by targeting `main` on `docs/changelog-pr-<N>`. Verify with `grep` for the
    section heading in the file on main after merges, not by PR state. Catch up
-   via Flow B.
+   via Flow B. When several changelog PRs are open at once, prefer stacking
+   those changelog branches on each other — each contains the previous
+   changelog commit, all still targeting `main` — so they merge in sequence
+   with no conflicts. Independently branched ones from the same `main` still
+   conflict; use the merge sequence in "Several bugs" and rebase after each
+   merge when GitHub reports a conflict.
 8. **The mirror case: a CODE PR stacked on a changelog/docs branch strands the CODE**
    (2026-09-11). A feature PR was based on the docs branch that introduced
    `CHANGELOG.unreleased.md`; the docs PR merged to main first, then the feature PR
@@ -205,3 +219,26 @@ again. Read the file first.
      never with the PR's state alone.
    Recovery: open a catch-up PR from the stale base branch to main; its diff is only the
    stranded commits.
+
+## Several bugs — one PR each, then a draft overview
+
+When the work is several bugs, do not bundle the fixes into one PR.
+
+1. Each fix is its own PR into `main`, with its own `docs/changelog-pr-<N>`
+   changelog PR, also into `main` and not stacked on the fix branch. When
+   several of those changelog PRs are open at once, stack the changelog
+   branches on each other (preferred): each contains the previous changelog
+   commit and still targets `main`.
+2. Open one extra **draft** overview PR with a descriptive name. The body links
+   each fix PR and its changelog PR, states the problem that PR solves, and
+   states how it was fixed. psamvault-cli#119 (`docs: overview of pre-release
+   fixes for 0.8.0`, branch `docs/pre-release-fixes-overview`) is that shape:
+   a docs page, no code. Psam merges in the order that overview gives.
+3. The overview states an explicit merge sequence for every fix PR and every
+   changelog PR. Stacked changelog branches merge in that order with no
+   conflicts. psamvault-cli #112, #114, #117, #118, and #121 (Dec 2026) are
+   stacked that way; a local merge simulation verified the sequence, and Psam
+   merges them in the order given in psamvault-cli#119. If the changelog PRs
+   were opened independently from the same `main`, they conflict once the
+   first one merges. Merge in the stated order, and rebase the next changelog
+   branch onto `main` after each merge when GitHub reports a conflict.
