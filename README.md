@@ -106,6 +106,12 @@ npx skills add psam-717/skills --list
 | **feature-intake-plan-loop** | Agentic loop around feature-intake-and-plan: autonomously iterates Sense → Plan → Act → Evaluate cycles until the plan converges on a build-ready PLAN.md, then hands off to execution. |
 | **changelog-unreleased-workflow** | Manages changelog entries for unreleased work. Tracks in-progress changes, formats conventional commit logs, and prepares release notes. |
 
+### 🗣️ Communication
+
+| Skill | What it does |
+|---|---|
+| **less-technical** | Rewrites a technical answer for a smart layman: one-sentence bottom line, plain words, a concrete picture, and a single next action — without changing the facts. |
+
 ---
 
 ## Usage
