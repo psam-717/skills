@@ -1,7 +1,7 @@
 ---
 name: post-pr-merge
 description: "Verify any merged PR end-to-end across projects."
-version: 1.1.0
+version: 1.2.0
 author: Psam
 license: MIT
 ---
@@ -26,7 +26,7 @@ This is the generic skill. Project-specific deep details live in sibling skills 
 
 | Project | Repo(s) | Local clone | Test command | Deploy + how to verify | Live proof | Specific skill |
 |---|---|---|---|---|---|---|
-| psamvault-cli | psam-717/psamvault-cli | `D:\Projects\py-projects\psamvault-cli` | `.venv/Scripts/python.exe -m pytest tests -q` (~170 tests; uv venv, Py 3.11) | none (CLI); backend repo deploy if PR touches API behavior | read-only CLI call against real backend, e.g. `whoami`; decode token `exp` for TTL PRs | changelog-unreleased-workflow |
+| psamvault-cli | psam-717/psamvault-cli | `D:\Projects\py-projects\psamvault-cli` | CI test job, Python 3.11, 3.12 and 3.13: `timeout 600 python -u -m pytest tests/ -v --timeout=120 --timeout-method=thread`. The full suite, about 625 tests as of 16 Nov 2026 (`c8a5968`); assert `N passed`, not that count | none (CLI); backend repo deploy if PR touches API behavior | read-only CLI call against real backend, e.g. `whoami`; decode token `exp` for TTL PRs | changelog-unreleased-workflow |
 | psam_vault_backend | psam-717/psam_vault_backend (private) | `D:\Projects\py-projects\psam_vault_backend` | none (no test suite) | Render auto-deploy: `mcp__render__list_deploys` (service `srv-d75i5pjuibrs73bocurg`) → latest deploy status **live** + commit == merge SHA | endpoint 200 / token TTL via CLI refresh | — |
 | pulse | psam-717/pulse + housebuoy/pulse-mobile, pulse-web | `D:\Projects\pulse\...` | per subproject (see pulse-post-merge) | Render auto-deploy (pulse: `srv-da8a8au7bikc73c5seb0` → https://pulse-o3gj.onrender.com) | endpoint + feature artifact | pulse-post-merge |
 | whatsapp-sales-agent | psam-717/whatsapp-sales-agent | `/root/whatsapp-sales-saas` | `scripts/ops/run_pr_tests.sh <N>` targeted; nightly full suite is standing catch-all | webhook → systemd restart (check `ActiveEnterTimestamp` after `mergedAt`) | endpoints `api.lenbow.com/health`, `swarmmi.lenbow.com` | whatsapp-sales-post-merge |
