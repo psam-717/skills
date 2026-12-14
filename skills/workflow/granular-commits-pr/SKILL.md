@@ -57,7 +57,35 @@ Found N uncommitted file(s):
 
 In an unattended/scheduled run (see "Unattended mode" below), skip this step.
 
-### Step 2: Commit each file individually
+### Step 2: Create the fresh feature branch FIRST (from the REMOTE tip)
+
+Do this **before** making the per-file commits, so every commit lands on the new branch. Never
+reuse an existing branch. Name format: `feat/<descriptive-kebab-case>`
+
+```bash
+git fetch origin
+git switch -c feat/v0.4.0-browser-refactor origin/main
+```
+
+Branch from `origin/main`, never from the local `main` ref: a stale local main is common (it can
+be dozens of commits behind) and starting there silently drops released work from the PR. Confirm
+the base before writing code — `git log -1 --format='%h %ci %s' origin/main` and
+`git rev-list --count origin/main..HEAD` must be 0. Merge commits are fine: a branch cut from
+`origin/main` needs no rebase even after main moves, and `git log HEAD..origin/main` tells you
+whether anything landed meanwhile.
+
+Uncommitted changes stay in the working tree when you switch, so they carry onto the new branch.
+If `git switch` refuses because files differ between your old HEAD and `origin/main`, run
+`git stash push -u`, switch, then `git stash pop` on the new branch.
+
+**Already committed on `main`?** `git switch -c <branch>` at the current HEAD (so the commits come
+along), then `git rebase origin/main` to move them onto the remote tip. Do **not** create the
+branch with `git switch -c <branch> origin/main` after committing — that starts the branch at the
+remote tip and leaves your commits behind on the old branch, producing an empty PR.
+
+In unattended mode (see "Unattended mode") skip this step unless a branch was explicitly requested.
+
+### Step 3: Commit each file individually
 
 For **modified/untracked files**:
 ```bash
@@ -85,32 +113,18 @@ git commit -m "type: description"
 
 **Body:** 1-3 lines explaining WHY the change was made, not just what changed.
 
-### Step 3: Verify commit log
+### Step 4: Verify commit log
 
 ```bash
-git log --oneline -N   # N = number of commits just made
+git log --oneline origin/main..HEAD   # the new per-file commits
 ```
 
-Confirm all files are committed:
+Confirm every file is committed and the branch is ahead of the base:
 ```bash
-git status --short   # should be empty
+git status --short                          # should be empty
+git rev-list --count origin/main..HEAD      # > 0 if the branch has your commits
 ```
-
-### Step 4: Create a fresh feature branch — from the REMOTE tip
-
-Never reuse an existing branch. Name format: `feat/<descriptive-kebab-case>`
-
-```bash
-git fetch origin
-git switch -c feat/v0.4.0-browser-refactor origin/main
-```
-
-Branch from `origin/main`, never from the local `main` ref: a stale local main is common (it can
-be dozens of commits behind) and starting there silently drops released work from the PR. Confirm
-the base before writing code — `git log -1 --format='%h %ci %s' origin/main` and
-`git rev-list --count origin/main..HEAD` must be 0. Merge commits are fine: a branch cut from
-`origin/main` needs no rebase even after main moves, and `git log HEAD..origin/main` tells you
-whether anything landed meanwhile.
+If the count is 0, the commits were made on another branch — fix Step 2 before continuing.
 
 ### Step 4.5: Check open PRs before creating (critical)
 
@@ -165,7 +179,7 @@ When the task runs without a user watching (a scheduled job, cron, or an explici
 request), skip the confirmation table and commit directly after the audit and analysis:
 
 - Generate each message from the diff/contents alone, using the guidelines below.
-- Commit each file individually as in Step 2, verify the log, then post a short report
+- Commit each file individually as in Step 3, verify the log, then post a short report
   (files committed with their messages, and "no uncommitted changes" when the tree was clean).
 - Do not create a branch or PR unless the task explicitly asks for one. If the prompt itself is
   ambiguous about whether the run is unattended, default to interactive mode.
@@ -220,7 +234,7 @@ Use conventional commit format: `type(scope): description`
 
 ## Common pitfalls
 
-1. **Don't reuse branches** — always create a fresh `feat/*` branch, even if commits are already on another branch. Use `git checkout -b` from the current state.
+1. **Create the branch BEFORE the commits, from `origin/main`** — `git switch -c feat/<name> origin/main` while the changes are uncommitted, then commit each file on that branch. If you already committed on another branch, `git switch -c <branch>` at the current HEAD and `git rebase origin/main` — never point a new branch at `origin/main` after committing, or the commits stay behind and the PR is empty.
 2. **Close stale PRs** — if a PR was accidentally opened from the wrong branch, close it with `gh pr close <N>` before opening the new one.
 3. **Don't push to main** — all release commits go through a feature branch → PR → merge flow.
 4. **One file per commit** — resist the urge to group related files. The user wants granularity.
