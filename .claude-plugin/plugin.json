@@ -1,19 +1,20 @@
 {
   "name": "psam-717-skills",
   "skills": [
-    "./code-breakdown",
-    "./code-review-debugger",
-    "./db-schema",
-    "./docs-generator",
-    "./git-auto-committer",
-    "./granular-commits-pr",
-    "./master-reviewer",
-    "./py-publish",
-    "./security-auditor",
-    "./tdd-enforcer",
-    "./changelog-unreleased-workflow",
-    "./feature-intake-and-plan",
-    "./feature-intake-plan-loop",
-    "./web-vulnerability-analysis"
+    "./skills/workflow/changelog-unreleased-workflow",
+    "./skills/workflow/code-breakdown",
+    "./skills/workflow/code-review-debugger",
+    "./skills/workflow/db-schema",
+    "./skills/workflow/docs-generator",
+    "./skills/workflow/feature-intake-and-plan",
+    "./skills/workflow/granular-commits-pr",
+    "./skills/workflow/less-technical",
+    "./skills/workflow/master-reviewer",
+    "./skills/workflow/post-pr-merge",
+    "./skills/workflow/py-publish",
+    "./skills/workflow/qa-feedback-cycle",
+    "./skills/workflow/security-auditor",
+    "./skills/workflow/tdd-enforcer",
+    "./skills/workflow/web-vulnerability-analysis"
   ]
 }

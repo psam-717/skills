@@ -1,0 +1,239 @@
+---
+name: granular-commits-pr
+description: Commit each changed file individually with conventional commit messages, create a new feature branch, push, and open a PR. Used when the user wants fine-grained, file-level commits rather than squashing everything into one.
+version: 1.1.0
+metadata:
+  hermes:
+    tags: [git, github, conventional-commits, pr-workflow]
+---
+
+# Granular File-Level Commits → PR
+
+Commits every modified/new/deleted file with its own conventional commit message,
+then creates a fresh feature branch, pushes, and opens a PR.
+
+## When to use
+
+- User asks for individual file commits ("commit each file separately", "I want at least N commit messages")
+- User wants a clean, auditable commit history with one file per commit
+- User wants a new feature branch created for the PR (not reusing an existing branch)
+
+## Workflow
+
+### Step 1: Audit the working tree
+
+```bash
+git status --short
+```
+
+Identify:
+- `M` — modified files
+- `??` — new (untracked) files
+- `D` — deleted files
+
+**Ignore generated and vendor noise** unless the user asks for it: `node_modules/`, `__pycache__/`,
+`.git/`, `build/`, `dist/`, `.dart_tool/`, `.packages/`, `.flutter-plugins*`, `*.g.dart`,
+`*.freezed.dart`, `pubspec.lock`, `venv/`, `cli_venv/`, `mcp_venv/`, `.pytest_cache/`,
+`*.egg-info/`, `*.pyc`, `*.min.js`. Honour the user's explicit exclusions exactly.
+
+If files are already staged from earlier work, run `git reset` (working tree untouched) first — a
+leftover index entry would otherwise ride into the first commit.
+
+### Step 1.5: Confirm the plan (interactive mode only)
+
+Present a table of every file with its proposed commit message and ask the user to confirm (or
+name files to skip) before staging anything. Wait for the explicit go-ahead; never commit first
+and ask later.
+
+```
+Found N uncommitted file(s):
+
+  # | TYPE      | FILE                 | PROPOSED COMMIT MESSAGE
+  --+-----------+----------------------+-----------------------------------------
+  1 | Modified  | lib/auth.dart        | fix: validate token expiry in login handler
+  2 | Untracked | test/auth_test.dart  | test: add edge-case tests for token refresh
+  3 | Modified  | README.md            | docs: update installation instructions
+```
+
+In an unattended/scheduled run (see "Unattended mode" below), skip this step.
+
+### Step 2: Commit each file individually
+
+For **modified/untracked files**:
+```bash
+git add <path/to/file>
+git commit -m "type(scope): description
+
+Detailed body explaining the change."
+```
+
+For **deleted files**:
+```bash
+git rm <path/to/file>
+git commit -m "type: description"
+```
+
+**Conventional commit format:**
+- `feat:` — new feature or module
+- `fix:` — bug fix
+- `refactor:` — code change that isn't a fix or feature
+- `test:` — test changes
+- `docs:` — documentation
+- `chore:` — maintenance (deps, version bumps, lockfiles)
+
+**Scope** (optional, in parentheses): the module/area affected, e.g. `refactor(tools):`, `test(conftest):`
+
+**Body:** 1-3 lines explaining WHY the change was made, not just what changed.
+
+### Step 3: Verify commit log
+
+```bash
+git log --oneline -N   # N = number of commits just made
+```
+
+Confirm all files are committed:
+```bash
+git status --short   # should be empty
+```
+
+### Step 4: Create a fresh feature branch — from the REMOTE tip
+
+Never reuse an existing branch. Name format: `feat/<descriptive-kebab-case>`
+
+```bash
+git fetch origin
+git switch -c feat/v0.4.0-browser-refactor origin/main
+```
+
+Branch from `origin/main`, never from the local `main` ref: a stale local main is common (it can
+be dozens of commits behind) and starting there silently drops released work from the PR. Confirm
+the base before writing code — `git log -1 --format='%h %ci %s' origin/main` and
+`git rev-list --count origin/main..HEAD` must be 0. Merge commits are fine: a branch cut from
+`origin/main` needs no rebase even after main moves, and `git log HEAD..origin/main` tells you
+whether anything landed meanwhile.
+
+### Step 4.5: Check open PRs before creating (critical)
+
+**Before creating a new PR, always check which PRs are already open on this repo**
+to determine the correct `--base` target. Do NOT assume a branch you worked on
+before is still open — older PRs may have been merged already.
+
+```bash
+gh pr list --json number,headRefName,baseRefName,state,title --limit 10
+```
+
+Handle each scenario:
+
+| Scenario | What base to use |
+|---|---|
+| No open PRs | `--base main` (everything goes to main) |
+| Open PRs exist | Target `main` unless your feature explicitly builds on another open PR. If so, explain why to the user first. |
+| Your old PR was merged | The old feature branch is already in `main`. Base your new branch on `main` and target `main`. |
+
+### Step 5: Open the PR
+
+Write the body to a file and pass `--body-file` — a quoted body containing backticks gets
+command-substituted and silently mutilated:
+
+```bash
+gh pr create --base main --head feat/<name> \
+  --title "type: short summary of the change" \
+  --body-file /tmp/pr-body.md \
+  --assignee <the user's login> --add-reviewer <maintainer login>
+```
+
+Body shape the user expects:
+
+- **Plain language, problem → solution.** Lead with what was broken or missing, then what the PR
+does about it. Group by user-visible area, not by file.
+- **No Verification section.** Do not paste typecheck/build/test results, test counts or a
+manual-test log into the body — he treats that as noise and deletes it. Keep only genuine review
+notes (role behaviour, security properties, deliberate omissions).
+- **No file table** on a large PR; it only repeats the diff.
+- **Reference the issue** in the body (`Closes #N` when the PR completes it).
+- **Assignee is the user, reviewer is the maintainer.** Never make the reviewer the assignee — he
+has corrected this. Fix a mis-addressed PR with `gh pr edit <n> --add-assignee <user>
+--remove-assignee <other> --add-reviewer <reviewer>`.
+
+After creating it, read it back (`gh pr view <n> --json assignees,reviewRequests,body`) rather than
+trusting the create call: flags for reviewers are silently dropped when the login is wrong.
+
+
+## Unattended (cron / automated) mode
+
+When the task runs without a user watching (a scheduled job, cron, or an explicit "auto-commit"
+request), skip the confirmation table and commit directly after the audit and analysis:
+
+- Generate each message from the diff/contents alone, using the guidelines below.
+- Commit each file individually as in Step 2, verify the log, then post a short report
+  (files committed with their messages, and "no uncommitted changes" when the tree was clean).
+- Do not create a branch or PR unless the task explicitly asks for one. If the prompt itself is
+  ambiguous about whether the run is unattended, default to interactive mode.
+- Optional PR creation in an interactive session: only offer it when the change is major (new
+  features, API/breaking changes, cross-cutting refactors) — docs/typo/single-file chores end
+  with the commit summary.
+
+## When someone ELSE opens the PR (delegating to a coding agent)
+
+OpenCode / Codex / Claude Code / Grok can do the whole branch-and-PR cycle, but only if you hand them
+the **repo contract as a numbered rules block** — they default to `git push` and a bare `gh pr create`.
+Template to copy and fill: `templates/agent-pr-rules-prompt.md`.
+
+What the block must contain, in this order:
+
+1. **The gate, first.** "Nothing gets pushed or opened as a PR until I have run the change locally and
+   said go." State it in line one; an external agent reads the rest as permission to proceed.
+2. **Branch constant** — protected main, branch prefix set, `git switch -c <type>/<slug> origin/main`.
+3. **The verification commands by name** (`npm run typecheck && npm run build` for a Next.js repo), which
+   ones are GATES and which are advisory. Say explicitly what is advisory (prettier on a repo with
+   pre-existing violations), or the agent will reformat the tree to make its gate pass.
+4. **PR body shape** — problem → solution, plus the assignment polarity (assignee = the user,
+   reviewer = the maintainer, never swapped).
+5. **"Do not merge."** and what happens to the branch after a merge.
+
+Name the constraint the delegated agent may be unable to satisfy: a token scoped to a fork cannot
+`--add-reviewer` or assign on the upstream repo. Tell it to **report that failure** rather than skip
+the step silently — a PR with no reviewer looks finished and stalls.
+
+Keep the prompt short enough to be pasted verbatim; a 100-line contract gets skimmed. Numbered rules
+with no paragraph over three lines survive skimming best.
+
+
+## Commit message guidelines
+
+Use conventional commit format: `type(scope): description`
+
+| Type | When to use |
+|------|-------------|
+| `feat` | New feature or addition |
+| `fix` | Bug fix |
+| `refactor` | Code reorganization, no behaviour change |
+| `docs` | Documentation only |
+| `test` | Adding or updating tests |
+| `chore` | Maintenance, config, dependencies, tooling |
+| `style` | Formatting, linting, whitespace |
+
+- **Scope** is the module/area affected (e.g. `auth`, `api_client`, `README`).
+- **Description:** concise, imperative, lowercase, under 72 characters.
+- For files spanning several concerns, use the primary/dominant change type.
+- Bad: "update files" / "make changes". Good: "refactor: extract password validation into helper function".
+
+## Common pitfalls
+
+1. **Don't reuse branches** — always create a fresh `feat/*` branch, even if commits are already on another branch. Use `git checkout -b` from the current state.
+2. **Close stale PRs** — if a PR was accidentally opened from the wrong branch, close it with `gh pr close <N>` before opening the new one.
+3. **Don't push to main** — all release commits go through a feature branch → PR → merge flow.
+4. **One file per commit** — resist the urge to group related files. The user wants granularity.
+5. **Conventional commit types** — use the right prefix. `fix:` for bugs, `feat:` for new code, `refactor:` for rewrites, `chore:` for boring stuff.
+6. **A pre-staged change rides into the first commit.** `git commit` takes the whole index, so a
+   `git mv` or partial `git add` left over from earlier lands inside whichever file you commit
+   first. Run `git reset` (working tree untouched) before the per-file loop, then check the first
+   commit with `git show --stat` — it must name exactly one file. If it does not, `git reset
+   --soft <base>` and redo the loop instead of living with a polluted commit.
+7. **A rename is one commit with BOTH paths.** Stage the deleted old path and the new path
+   together (`git add -A -- <old> <new>`); staging only the new file strands the deletion for the
+   next commit.
+8. **Shell/OS differences** — `git`, `gh`, and `python` are native binaries: pass native paths on
+   Windows (e.g. `C:/...`, not an MSYS `/c/...` path). On macOS/Linux the usual POSIX paths work.
+   Write long commit/PR messages to a file (`git commit -F`, `gh pr create --body-file`) rather
+   than inlining them in a shell string, where backticks can be command-substituted.

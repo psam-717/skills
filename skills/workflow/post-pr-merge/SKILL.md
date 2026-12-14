@@ -12,13 +12,13 @@ license: MIT
 
 After the user merges any PR on any project repo, verify end-to-end before they manually test: confirm the merge really landed, sync the local clone, run the project's tests, verify the deploy/live effect (not just trust the deploy trigger), run hygiene checks, clean up merged branches, confirm changelog coverage, and report **verdict-first in structured markdown** (the user's standing requirement).
 
-This is the generic skill. Project-specific deep details live in sibling skills (`whatsapp-sales-post-merge`, `pulse-post-merge`) and in the project profile table below — load the matching project skill when one exists and use it for the detailed steps; this skill keeps the shared skeleton and the cross-project pitfalls.
+This is the generic skill. Project-specific deep details live in sibling skills (`whatsapp-sales-post-merge`) and in the project profile table below — load the matching project skill when one exists and use it for the detailed steps; this skill keeps the shared skeleton and the cross-project pitfalls.
 
 ## When to Use
 
 - User says "PR X is merged" / "I merged it" and expects verification
 - User asks "is everything live?", "verify the merge", "confirm it works" after merging
-- Post-deploy sanity after any merge on psamvault-cli, psam_vault_backend, pulse, whatsapp-sales, or future projects
+- Post-deploy sanity after any merge on psamvault-cli, psam_vault_backend, whatsapp-sales, or future projects
 
 **Don't use for:** pre-merge review (`master-reviewer`), changelog updates that are part of the PR flow (`changelog-unreleased-workflow`), releases (`py-publish`, `psamvault-release`), or making code changes — this is verification + hygiene only.
 
@@ -27,8 +27,7 @@ This is the generic skill. Project-specific deep details live in sibling skills 
 | Project | Repo(s) | Local clone | Test command | Deploy + how to verify | Live proof | Specific skill |
 |---|---|---|---|---|---|---|
 | psamvault-cli | psam-717/psamvault-cli | `D:\Projects\py-projects\psamvault-cli` | `.venv/Scripts/python.exe -m pytest tests -q` (~170 tests; uv venv, Py 3.11) | none (CLI); backend repo deploy if PR touches API behavior | read-only CLI call against real backend, e.g. `whoami`; decode token `exp` for TTL PRs | changelog-unreleased-workflow |
-| psam_vault_backend | psam-717/psam_vault_backend (private) | `D:\Projects\py-projects\psam_vault_backend` | none (no test suite) | Render auto-deploy: `mcp__render__list_deploys` (service `srv-d75i5pjuibrs73bocurg`) → latest deploy status **live** + commit == merge SHA | endpoint 200 / token TTL via CLI refresh | — |
-| pulse | psam-717/pulse + housebuoy/pulse-mobile, pulse-web | `D:\Projects\pulse\...` | per subproject (see pulse-post-merge) | Render auto-deploy (pulse: `srv-da8a8au7bikc73c5seb0` → https://pulse-o3gj.onrender.com) | endpoint + feature artifact | pulse-post-merge |
+| psam_vault_backend | psam-717/psam_vault_backend (private) | `D:\Projects\py-projects\psam_vault_backend` | none (no test suite) | Render auto-deploy: Render MCP `list_deploys` (service `srv-d75i5pjuibrs73bocurg`) → latest deploy status **live** + commit == merge SHA | endpoint 200 / token TTL via CLI refresh | — |
 | whatsapp-sales-agent | psam-717/whatsapp-sales-agent | `/root/whatsapp-sales-saas` | `scripts/ops/run_pr_tests.sh <N>` targeted; nightly full suite is standing catch-all | webhook → systemd restart (check `ActiveEnterTimestamp` after `mergedAt`) | endpoints `api.lenbow.com/health`, `swarmmi.lenbow.com` | whatsapp-sales-post-merge |
 
 **Onboarding a new project:** add a row — clone path, test command, deploy mechanism + the ONE read you trust to prove deploy (deploy list status, restart timestamp, bundle hash — never the webhook 200 alone), a live proof tied to what PRs change, and any sibling skill.
@@ -38,9 +37,26 @@ This is the generic skill. Project-specific deep details live in sibling skills 
 ```bash
 gh pr view <N> --json state,mergedAt,mergeCommit --jq '{state, mergedAt, mergeCommit: .mergeCommit.oid}'
 # expect state=MERGED + recent mergedAt
+git merge-base --is-ancestor <mergeCommit> origin/main && echo IN-MAIN || echo NOT-IN-MAIN
 ```
 
-Never start from "trust me it merged" — verify server-side first.
+Faster for a whole repo: `python $HERMES_HOME/scripts/prune-merged-branches.py <repo> --verify-main`
+lists every merged PR whose merge commit is not an ancestor of `origin/main` (writes nothing).
+
+Never start from "trust me it merged" — verify server-side first. **`state=MERGED` is NOT proof it is in `main`:** a PR merges into whatever base it points at, so a chained PR whose base was already merged lands on a side branch and the UI still says MERGED. Only the ancestor check (or an explicit diff of main vs the branch) proves it. The `git merge-base --is-ancestor` line above is the one that catches it — run it for EVERY merged PR, not just the first.
+
+**A merge contains only the commits that existed when it ran.** Anything pushed to that branch
+afterwards stays on the branch and is not on `main`, however finished it looks:
+
+```bash
+git log --oneline origin/main..origin/<branch>      # empty = nothing stranded
+```
+
+When one PR carries several component branches' commits (a joint/milestone PR built on an
+integration branch), GitHub flips those component PRs to MERGED by itself — and a component whose
+branch was rebased can equally still show OPEN while its head is already an ancestor of `main`. Decide
+from `git merge-base --is-ancestor <head> origin/main` per PR, and report the ones that are already in
+as "close unmerged" rather than as outstanding work.
 
 ## Step 2 — Sync local main
 
@@ -60,7 +76,7 @@ git checkout main && git pull --ff-only
 
 For every merge that ships to a deployed target, prove the deploy finished AFTER `mergedAt` with the right commit:
 
-- **Render:** `mcp__render__list_deploys` for the service → newest deploy: `commit.id == merge SHA`, `status == "live"`, `finishedAt > mergedAt`. Render MCP has no session workspace state — pass `workspaceId` per request (`tea-d06ngvpr0fns73fqmlq0`). Optionally `mcp__render__list_logs` for startup errors.
+- **Render:** Render MCP `list_deploys` for the service → newest deploy: `commit.id == merge SHA`, `status == "live"`, `finishedAt > mergedAt`. Render MCP has no session workspace state — pass `workspaceId` per request (`tea-d06ngvpr0fns73fqmlq0`). Optionally Render MCP `list_logs` for startup errors.
 - **systemd/webhook:** `systemctl show <svc> -p ActiveEnterTimestamp` after `mergedAt` + journal for the webhook/restart lines.
 - **CI/deploy service:** status page/API for the exact commit.
 - A successful webhook/deploy trigger is NOT proof — verify the artifact (deploy status, bundle hash, restart timestamp). Back-to-back merges can 502 the second deploy during the restart gap; GitHub auto-retries, but always verify the real artifact.
@@ -107,6 +123,14 @@ git push origin --delete <feature> <changelog-branch>
   tip is already an ancestor of `origin/main` **and** for which `gh` reports a MERGED PR with no OPEN
   one — everything else is reported and left alone. (Lesson, 2026-09-11: a branch was deleted on the
   strength of a spoken "merged" while the PR was still OPEN, closing a mergeable PR.)
+- **Never offer `prune-merged-branches.py` as an unknown flag.** It reads only `--dry-run` and non-flag
+  args: `--help` is silently ignored, so the tool treats it as a REAL run against `DEFAULT_REPOS`
+  (three repos) and starts deleting remote branches. Run `--dry-run` first, always; pass the repo path
+  explicitly when the repo is not one of the defaults (`psamvault-cli` is NOT). Branches it deletes are
+  provably merged (tip in `origin/main` + a MERGED PR + no OPEN PR), so nothing is lost — but the write
+  is not the one you asked for, and it is reported to the user as unintended.
+- Merged branches pile up silently where `delete_branch_on_merge=false` — 31 stale remote branches in
+  psamvault-cli at the guardrail merge. Prune them as part of this flow, not as a someday-cleanup.
 - Confirm the changelog entries landed; if not, run the catch-up flow (changelog-unreleased-workflow Flow B). **Verify by grepping the section heading in the file on main** — "changelog PR merged" is NOT proof (a changelog PR based on the code branch merges into that branch; if the code branch already merged to main, the entries strand).
 - If the merge was the second PR of a pair (code then changelog), verify BOTH are merged and the content is actually on main before cleanup.
 
@@ -130,13 +154,56 @@ Verdict-first, structured markdown, tables for statuses, never a plain wall:
 6. **Long-lived sessions serve old code** — verify versions with a fresh process/session, never the live one.
 7. **Plugin/SKILL text needs a session sweep, not just a restart** — context loads at session creation.
 8. **Never push to main directly** — branches + PRs; even cleanup deletes use the merged remote ref.
-9. **Windows ≠ POSIX process checks** — use CIM/tasklist, not `ps`/`ss`/`systemctl` idioms.
+9. **Windows ≠ POSIX process checks** — use CIM/tasklist, not `ps`/`ss`/`systemctl` idioms. Windows
+   copies of a pipx MCP server come in **pairs** (launcher → uv runtime) sharing one timestamp, so
+   8 processes can be 4 healthy sessions, not a leak — group by created-at/parent before calling it.
+10. **A stale index is a defect this flow should catch** — plan/tracking indexes are read INSTEAD of the
+   code, so a row still saying "no code" for a shipped feature (or missing a plan entirely) gets fixed
+   as its own small PR. Verify each row against git/code, never against the document's own status line.
 10. **Stale background processes** (test runners from prior sessions) can wedge test DBs / ports for hours — check and kill before your run.
-11. **Changelog PR "merged" ≠ on main** — a changelog PR based on the code branch strands if the code branch merged first; grep the file on main for the section heading.
+11. **Chained PRs strand on a side branch.** A child PR keeps its ORIGINAL base unless that branch is deleted
+   or the PR is retargeted, so merging parent-then-child in order still lands the child on the parent's old
+   branch — MERGED in the UI, absent from main. When stacking deliberately (e.g. base a changelog PR on the
+   code branch to dodge a conflict), **retarget each child the moment its parent merges**:
+   `gh pr edit <child> --base main`. Recovery for work already stranded: `git cherry-pick` the child's
+   commits onto a fresh branch off main (they apply cleanly when the base was already contained in main)
+   and open one PR stating plainly what happened.
+   **After a recovery, the merge commit can NEVER become an ancestor of main** — so an ancestor test alone
+   reports those PRs as stranded forever. Escalate a candidate only once its CONTENT is missing: diff the
+   merge commit against its first parent (`git diff <m>^1 <m>`) and check those added lines exist in
+   `git show main:<path>`. Same trap when deleting branches: a re-landed branch's tip is never an ancestor,
+   so prove equivalence with `git patch-id --stable` against main before deleting it by hand.
+12. **Changelog PR "merged" ≠ on main** — a changelog PR based on the code branch strands if the code branch merged first; grep the file on main for the section heading.
+13. **Backticks in a shell-quoted PR body or commit message get executed.** `gh pr create --body "...`x`..."`
+   runs `x` and substitutes its output (or an error), silently mutilating the text — seen twice in one session
+   on a `strict` and a script name. Write the body/message to a file and pass `--body-file` / `git commit -F`.
+   Use `--body-file` for PR edits too (`gh pr edit <n> --body-file`).
+14. **Merged ≠ migrated.** A PR that adds a column, index or constraint is not deployable on its own:
+   the code starts writing fields the deployed database does not have, and every write it touches
+   fails at deploy time. Verify the schema on the target, not the PR: read
+   `information_schema.columns` for the new fields and the migration table (`__drizzle_migrations`,
+   `alembic_version`, `schema_migrations`) for the count,   against the same URL the deploy uses. Say
+   plainly whether the migration has been applied there — "merged" with the migration pending is a
+   release blocker, not a status. Two proofs, not one: the migration **set** is complete (the
+   project's own generate/check command reports no changes — `npx drizzle-kit generate`,
+   `alembic check`) AND **each journal entry's `when` appears** in the deployed migration table.
+   A matching ROW COUNT proves nothing: two branches can generate the same number, the target keeps
+   whichever it applied first, and the other is skipped by every later deploy without an error.
+   When a deploy is live, also read its logs for a job failing on the same query every cycle
+   (`column … does not exist`, 42703) — that is this failure, not a code bug, and the job catches it
+   so the service still looks healthy. Drift forensics and the repair: `db-schema` → references/
+   migration-state-verification.md §5.
+   Name the writes that break if it deploys unmigrated. When the diff is a nullable column plus a
+   unique index, applying it ahead of the deploy is the safe order — it costs nothing while the old
+   code runs and removes the window. Probe recipe lives in the `db-schema` skill, under migration
+   state verification.
 
 ## Verification Checklist
 
-- [ ] `gh pr view` shows MERGED; mergeCommit verified (both PRs if code+changelog pair)
+- [ ] `gh pr view` shows MERGED; mergeCommit verified **as an ancestor of origin/main** (both PRs if code+changelog pair; every PR if they were chained)
+- [ ] `git log origin/main..origin/<branch>` empty — nothing pushed after the merge was left behind
+- [ ] Every component PR of a joint merge either in `main` by head ancestry or genuinely outstanding
+- [ ] If the PR carries a migration: columns/indexes and the migration count verified **on the deployed database**
 - [ ] `git pull --ff-only` clean; merge commit on top
 - [ ] Tests: `N passed` (targeted or full per project policy)
 - [ ] Deploy artifact verified: status live + commit == merge SHA (or restart timestamp > mergedAt)
