@@ -8,6 +8,12 @@ license: MIT
 
 # Post-PR-Merge Verification (generic)
 
+## Platform notes (read first)
+
+Commands work on Windows and macOS/Linux, but some are OS-specific and labelled **[Windows]**
+(PowerShell/CIM/`tasklist`) or **macOS / Linux** (`ps`/`ss`/`lsof`/`systemctl`). Use the block for
+your OS — never run PowerShell process checks on POSIX or `ps`/`ss` idioms on Windows.
+
 ## Overview
 
 After the user merges any PR on any project repo, verify end-to-end before they manually test: confirm the merge really landed, sync the local clone, run the project's tests, verify the deploy/live effect (not just trust the deploy trigger), run hygiene checks, clean up merged branches, confirm changelog coverage, and report **verdict-first in structured markdown** (the user's standing requirement).
@@ -105,7 +111,7 @@ curl -s -o /dev/null -w "%{http_code}\n" --max-time 10 <health_url>   # expect 2
 "Service active" can hide orphans and crash-loops. Per platform:
 
 - **Linux/systemd:** zombies `ps aux | awk '$8 ~ /Z/'` → 0; exactly ONE of each process; port holder == service MainPID with PPID=1 (exceptions where a child is normal — e.g. a bridge owned by a gateway); no stray background test processes holding a test DB (kill stale ones from prior sessions).
-- **Windows:** check via `powershell -NoProfile -Command "Get-CimInstance Win32_Process | ..."` — no orphaned copies of the thing you restarted; old PID gone; expected process count restored.
+- **[Windows]** check via `powershell -NoProfile -Command "Get-CimInstance Win32_Process | ..."` — no orphaned copies of the thing you restarted; old PID gone; expected process count restored.
 - After restarts: record PID before, confirm the OLD PID no longer exists after — a surviving old PID means a silent crash-loop (new instance never bound).
 
 ## Step 8 — Cleanup + changelog
@@ -154,7 +160,7 @@ Verdict-first, structured markdown, tables for statuses, never a plain wall:
 6. **Long-lived sessions serve old code** — verify versions with a fresh process/session, never the live one.
 7. **Plugin/SKILL text needs a session sweep, not just a restart** — context loads at session creation.
 8. **Never push to main directly** — branches + PRs; even cleanup deletes use the merged remote ref.
-9. **Windows ≠ POSIX process checks** — use CIM/tasklist, not `ps`/`ss`/`systemctl` idioms. Windows
+9. **[Windows vs POSIX]** Windows process checks use CIM/tasklist, not `ps`/`ss`/`systemctl` idioms. Windows
    copies of a pipx MCP server come in **pairs** (launcher → uv runtime) sharing one timestamp, so
    8 processes can be 4 healthy sessions, not a leak — group by created-at/parent before calling it.
 10. **A stale index is a defect this flow should catch** — plan/tracking indexes are read INSTEAD of the
