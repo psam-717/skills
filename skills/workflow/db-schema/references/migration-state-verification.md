@@ -181,11 +181,13 @@ that branch goes in.
 
 When the platform holds the URL as a secret and the database lives elsewhere (Fly + Neon is the
 usual shape), never print the connection string into command output or the transcript. Prefer
-running the probe on the machine that already has the env var, passing the script inline:
+running the probe on the machine that already has the env var. Write the script to a temp `.mjs`
+file on the remote (in `/app` so `node_modules` resolves) and import it as a module — plain
+`node -e "eval(...)"` cannot execute `import` or top-level `await`:
 
 ```bash
 B64=$(base64 -w0 scripts/_mig-probe.mjs)   # macOS: base64 -i scripts/_mig-probe.mjs
-fly ssh console -a <app> -C "node -e \"eval(Buffer.from('$B64','base64').toString())\""
+fly ssh console -a <app> -C "node --input-type=module -e \"import fs from 'node:fs'; const p='/app/_mig-probe.mjs'; fs.writeFileSync(p, Buffer.from('$B64','base64')); try { await import('file://' + p) } finally { fs.rmSync(p, { force: true }) }\""
 ```
 
 The probe script reads `DATABASE_URL` from its own process environment and prints only schema
@@ -212,6 +214,6 @@ accept public TLS connections. Run the probe from the repo so `require('postgres
 set `NODE_PATH=<repo>/node_modules` when the script lives in a scratch directory.
 
 `fly ssh console -C` executes the command directly with no shell, so `cd /app && …` fails with
-`executable file not found`: pass a single `node -e "…"`, or base64-encode a longer script and run
-`node -e "eval(Buffer.from('<b64>','base64').toString())"`. `fly logs` has no `--limit`; use
-`--no-tail` and filter.
+`executable file not found`: pass a single `node` command (or use the `--input-type=module -e`
+plus base64 file technique above — plain `node -e "eval(...)"` cannot run `import`/top-level
+`await`). `fly logs` has no `--limit`; use `--no-tail` and filter.
