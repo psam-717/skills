@@ -39,42 +39,47 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
 
 ### Flow A — the user opens a PR with code changes (recommended)
 
-1. **Read the PR** — use `gh pr view <N>` and `gh pr diff <N>` to understand the change. Do not
-   guess from the title alone.
-2. **Sync local main:**
-   ```bash
-   git checkout main && git pull --ff-only origin main
-   ```
-3. **Create a changelog branch** named after the PR:
-   ```bash
-   git checkout -b feat/changelog-pr-<N>
-   ```
-4. **Update `CHANGELOG.unreleased.md`** — add entries under the right section headers, following
+1. **Read the PR** — use `gh pr view <N> --json headRefName,baseRefName` and `gh pr diff <N>` to
+   understand the change and learn the code branch's name. Do not guess from the title alone.
+2. **Decide the changelog PR's base first** — the branch you create must start from that same base:
+   - **Target the code branch** (`--base <code-branch>`), so the entries ride into main with the
+     code PR. Create the changelog branch **from the code branch**:
+     ```bash
+     git fetch origin
+     git switch -c feat/changelog-pr-<N> origin/<code-branch>
+     ```
+     The changelog PR must be merged FIRST; merging the code PR first strands the changelog on
+     the closed feature branch (see Pitfalls 2–3).
+   - **Target `main` directly** when the two files are disjoint — merge order then stops mattering
+     and there is no stranding risk, at the cost of the changelog not riding in with the code
+     commit. Create the changelog branch **from `origin/main`**:
+     ```bash
+     git fetch origin
+     git switch -c feat/changelog-pr-<N> origin/main
+     ```
+   Offer the choice and use whichever the user prefers. Never cut a main-based branch and then
+   target the code branch, or a code-based branch and then target `main` without rebuilding it
+   (Pitfall 3).
+3. **Update `CHANGELOG.unreleased.md`** — add entries under the right section headers, following
    the file's existing style and deduplicating anything already recorded.
-5. **Commit and push:**
+4. **Commit and push:**
    ```bash
    git add CHANGELOG.unreleased.md
    git commit -m "docs: add PR #<N> entries to CHANGELOG.unreleased.md"
    git push origin feat/changelog-pr-<N>
    ```
-6. **Open the changelog PR.** Two options:
-   - **Target the user's code branch** (`--base <code-branch>`), so the entries ride into main
-     with the code PR. The changelog PR must be merged FIRST; merging the code PR first strands
-     the changelog on the closed feature branch.
-   - **Target `main` directly** when the two files are disjoint — merge order then stops mattering
-     and there is no stranding risk, at the cost of the changelog not riding in with the code
-     commit. Offer the choice and use whichever the user prefers.
+5. **Open the changelog PR** with the base chosen in step 2:
    ```bash
-   gh pr create --base <base> --head feat/changelog-pr-<N> \
+   gh pr create --base <code-branch|main> --head feat/changelog-pr-<N> \
      --title "docs: add PR #<N> entries to CHANGELOG.unreleased.md" \
      --body-file <body-file>
    ```
-7. **Tell the user** both PRs are ready and which merge order applies.
+6. **Tell the user** both PRs are ready and which merge order applies.
 
 ### Flow B — the code already merged; catch up
 
-1. `git checkout main && git pull --ff-only origin main`
-2. `git checkout -b feat/changelog-pr-<N>-catchup`
+1. `git fetch origin`
+2. `git switch -c feat/changelog-pr-<N>-catchup origin/main`
 3. Update `CHANGELOG.unreleased.md` with the merged PR's changes, commit, and push.
 4. Open a PR targeting `main`.
 
@@ -133,10 +138,13 @@ Deduplicate: read the file first; never add an entry that is already present.
    both PRs read `MERGED`. The moment the first PR of a stack merges, delete its branch so GitHub
    retargets children to `main`, and prove content is on main with `git cat-file -e origin/main:<path>`
    or a grep — never by PR state alone.
-3. **Retargeting a stack-bound changelog PR needs its branch rebuilt first.** The changelog branch
-   was cut from the code branch, so it contains the code commits; flipping `--base main` alone
-   shows the whole code diff. Rebuild from `origin/main` and cherry-pick the changelog commit,
-   force-push with lease, then change the base; prove with `gh pr view <n> --json files` = one file.
+3. **Retargeting a stack-bound changelog PR needs its branch rebuilt first.** This applies only
+   when the changelog branch was cut from the code branch (Flow A, code-branch target): it then
+   contains the code commits, and flipping `--base main` alone shows the whole code diff. Rebuild
+   from `origin/main` and cherry-pick the changelog commit, force-push with `--force-with-lease`,
+   then change the base; prove with `gh pr view <n> --json files` = one file. A main-based
+   changelog branch (Flow A main target, Flow B) never contains the code commits and needs no
+   rebuild — only `--base` stays `main`.
 4. **Pull before branching** (`--ff-only`) so you notice divergence early.
 5. **Read the full diff** — file names changed, removed or renamed must be reflected in the entries.
 6. **Verify after merge** with a grep for the section heading on main, not the PR badge.
