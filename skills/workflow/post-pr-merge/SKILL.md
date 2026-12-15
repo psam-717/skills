@@ -59,7 +59,7 @@ cannot crowd the page) and it does not depend on the eventually consistent searc
 git fetch origin main
 OWNER=$(gh repo view --json owner --jq .owner.login)
 NAME=$(gh repo view --json name --jq .name)
-gh api graphql -F owner="$OWNER" -F name="$NAME" -f query='
+gh api graphql -f owner="$OWNER" -f name="$NAME" -f query='
 query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
   pullRequests(states:MERGED, first:50, orderBy:{field:UPDATED_AT,direction:DESC}){
     nodes{number mergeCommit{oid}}}}}
