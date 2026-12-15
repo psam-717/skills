@@ -33,6 +33,24 @@ Follow the phases below in strict order.
 4. Skip generated, compiled, and vendored directories (`dist/`, `build/`, `__pycache__/`,
    `*.min.js`, `node_modules/`, `vendor/`).
 
+### Reading efficiently when the repo is bigger than one screen
+
+- **Size it first, then plan batches.** List the files with the vendor trees pruned and get
+  `wc -l` per file before reading anything: a 5k-line repo is four batched calls, a 200k-line repo
+  needs a different strategy (manifests + entry points + one representative file per directory).
+- **Batch several files per read.** One batched read of 8–20 files beats a separate call per
+  file, and the per-file cost of a batch is nearly zero.
+- **When a batch's output is truncated, read the spill file — not the source files again.** Batched
+  stdout over ~50 KB comes back head+tail-truncated with a path to the full text. `read_file` on a
+  file already read in the session de-duplicates and returns `{"status": "unchanged"}` **with no
+  content**, so a naive re-read silently returns nothing and the omitted middle stays invisible.
+- **Some literals in source render as `***`.** Authorization headers and other secret-shaped values
+  are redacted on the read path. That is the reader, not a defect in the repo — never report it as a
+  bug or as a broken feature.
+- **If the repo ships `DESIGN.md` / `README.md` / `AGENTS.md`, read them first as a map, then verify
+  each claim against the code.** The code wins; one sentence naming a disagreement is worth more than
+  a silent repeat of stale prose.
+
 ---
 
 ## Phase 2 — Project Summary

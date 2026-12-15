@@ -1,15 +1,6 @@
 ---
 name: db-schema
-description: >
-  Designs, extends, and reviews database schemas for Python backend projects.
-  Use this skill whenever the user wants to add a new table, add columns to an
-  existing table, design relationships, create indexes, write a migration, or
-  asks "how should I model this in the DB", "what columns do I need", "add a
-  field to X", "create a table for Y", or "write a migration for Z". Also
-  trigger when reviewing model files for correctness, consistency, or best
-  practices. Works across different projects and tech stacks — always reads the
-  project's existing models first to match its conventions before writing
-  anything new.
+description: "Design tables, indexes, models, and DB migrations."
 ---
 
 # DB Schema Skill
@@ -102,6 +93,38 @@ existing codebase has an established pattern that contradicts them.
 - `SET NULL` — child records can exist orphaned (e.g. posts by a deleted author, if you want to keep them)
 - `RESTRICT` — prevent deletion if children exist (e.g. a category with active products)
 
+### Evolving an Existing Schema
+
+- **Run every test suite, not just typecheck, after a schema change.** New child tables and changed
+  nullability break suites that reset fixtures by deleting the parent (`delete(users)`,
+  `TRUNCATE ... CASCADE`). A default `NO ACTION` FK turns an unrelated suite red; decide `CASCADE` vs
+  `RESTRICT` from what a child row means without its parent — a derived relationship cascades, financial
+  history does not.
+- **Grep the fixture teardown before choosing delete behaviour:** `grep -rn "delete(<parent>)\|TRUNCATE" tests/`.
+  That is where the constraint is exercised first, before any production path.
+- **Making a `NOT NULL` column nullable is a compile-time change in TypeScript.** `tsc` lists every
+  consumer that assumed a string (message senders, notification emails, dashboards). Fix by
+  reachability: guard where null is genuinely possible, and keep the type narrow where the write path
+  already guarantees a value.
+- **Append data backfills to the generated migration**, never a second migration:
+  `INSERT ... SELECT ... ON CONFLICT DO NOTHING` to build derived rows, then
+  `UPDATE ... WHERE new_col IS NULL` to link existing rows. Idempotent SQL means a re-run is a no-op.
+- **Editing a generated migration desyncs its snapshot.** While the migration is unreleased, delete the
+  generated `.sql` plus its snapshot, restore the journal (`git checkout <journal path>`), regenerate,
+  and re-append the backfill. A hand-edited file whose snapshot no longer matches produces an empty or
+  wrong next migration.
+- **Drizzle hides the database's own error.** A failed read reports only `Failed query: select …`; the
+  SQLSTATE and the real message sit on `error.cause` (`42703 column "x" does not exist`). Unwrap the
+  cause before diagnosing. A select-all read (`db.select().from(table)`) fails as a whole when one
+  declared column is absent, so a single missing column takes down every route that touches the table —
+  checkout included — while the table itself looks healthy in the UI.
+- **Never reuse a migration number across branches.** Two branches that each generate `0008` merge into
+  a journal where only one of them exists, and Drizzle applies a migration only when its journal `when`
+  is newer than the newest applied row: the earlier-timestamped file is skipped on every boot, silently,
+  and its columns never appear. Once a migration is on main, further changes go in a new `NNNN` with a
+  fresh timestamp. A slot the target already applied under different content needs a *repair* migration,
+  never a renumber. Forensics and repair: `references/migration-state-verification.md` §5.
+
 ### Timestamps
 - Use timezone-aware datetimes — never naive
 - Prefer server-side defaults (`server_default=func.now()`) over Python-side (`datetime.utcnow`) — avoids clock skew
@@ -129,6 +152,21 @@ Never store raw secrets, passwords, or tokens. Never store IVs without their cip
 - For single-use or revocable records (tokens, codes, invitations): use a `used`/`revoked` Boolean flag
 - Mark as used/revoked on consumption — never delete the row; keep the audit trail
 - Always pair with a partial index on the `false` case for fast active-record lookups
+
+### Idempotency Keys for Create Endpoints
+- Give each create attempt a per-attempt id (client-generated UUID in a hidden field or
+  header) and store it in a nullable `request_id`-style column with a **unique index**.
+- Insert with `ON CONFLICT (request_id) DO NOTHING` (Drizzle:
+  `.onConflictDoNothing({ target: t.requestId })`), then select the row back by that id —
+  a retried submit returns the original row instead of an error or a duplicate.
+- The unique index IS the mechanism, not an optimisation: `ON CONFLICT (col)` fails with
+  *"there is no unique or exclusion constraint matching the ON CONFLICT specification"*
+  without it, so the index migration is a hard prerequisite of the deploying code.
+- Keep the column nullable. Rows written before the feature stay `NULL`, Postgres exempts
+  `NULL`s from uniqueness, and no backfill or table rewrite is needed — which also makes
+  the migration safe to apply *before* the code deploys.
+- The id is per **attempt**, not per session: regenerate it after a successful submit, or
+  the next genuine create collides with the previous row and silently returns it.
 
 ### Naming
 Apply the project's existing conventions. If starting fresh, use these defaults:
@@ -251,6 +289,29 @@ op.drop_index("ix_examples_active", table_name="examples")
 
 ---
 
+## Migration State Verification
+
+Two separate questions, and both get answered by a command, never from memory:
+
+1. **Is the migration set complete** for the current schema? Run the tool's own
+   generate/check command on the branch under audit — `alembic check`,
+   `npx drizzle-kit generate`, `prisma migrate diff` — and expect it to report *no*
+   changes. Anything else means the working tree and the committed migrations disagree.
+2. **Is it applied** in every environment the code runs in? Read the migration table and
+   `information_schema.columns` on each target, through a credential-injected probe rather
+   than the repo's `.env`.
+
+A row *count* is not proof of application — a renumbered migration leaves the count correct and the
+column missing. Merged code that references a column the deployed database lacks is a release blocker —
+name the writes that break, don't file it as a status note.
+
+Comparing two environments with each other is not verification: a defect both share — a column no
+migration ever created — reads as agreement, and the check goes green on both sides. Compare the
+intended schema (the checked-in schema file or its latest snapshot) against each database, by column
+list, never by row count.
+
+Recipes, probe scripts and per-tool commands: `references/migration-state-verification.md`.
+
 ## Output Checklist
 
 Before delivering schema output, verify:
@@ -265,4 +326,7 @@ Before delivering schema output, verify:
 - [ ] `__repr__` includes the most useful identifying fields
 - [ ] Reciprocal `relationship()` shown on the parent model
 - [ ] Migration command or file included
+- [ ] Migration set proven complete with the tool's own generate/check command (reports no changes)
+- [ ] Applied state verified on every environment the code deploys to, not just locally
+- [ ] Idempotency/uniqueness migrations flagged as pre-deploy prerequisites when the code depends on them
 - [ ] Any partial indexes that autogenerate would miss are called out explicitly

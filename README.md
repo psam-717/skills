@@ -1,12 +1,15 @@
 # Custom AI Coding Skills
 
-A collection of reusable AI agent skills that level up your coding workflow — from test-driven development to automated releases.
+A collection of reusable, agent-agnostic skills that level up coding work — from test-driven
+development and planning to releases and security audits. Works with any AI coding agent
+(Claude Code, Codex, Cursor, Gemini CLI, Hermes, and 70+ others).
 
 [![skills.sh](https://skills.sh/b/psam-717/skills)](https://skills.sh/psam-717/skills)
 
 ## Install
 
-This repo is published on the [skills.sh](https://skills.sh) registry. Install any skill using the `npx skills` CLI.
+This repo is published on the [skills.sh](https://skills.sh) registry. Install any skill using the
+`npx skills` CLI.
 
 ### Install a single skill
 
@@ -14,13 +17,13 @@ This repo is published on the [skills.sh](https://skills.sh) registry. Install a
 npx skills add psam-717/skills --skill <skill-name>
 ```
 
-For example, to install just the **master-reviewer**:
+For example:
 
 ```bash
 npx skills add psam-717/skills --skill master-reviewer
 ```
 
-### Install multiple specific skills
+### Install multiple skills
 
 ```bash
 npx skills add psam-717/skills --skill master-reviewer --skill tdd-enforcer
@@ -32,13 +35,11 @@ npx skills add psam-717/skills --skill master-reviewer --skill tdd-enforcer
 npx skills add psam-717/skills --skill '*'
 ```
 
-### Install all skills to a specific agent
+### Install for a specific agent
 
 ```bash
 npx skills add psam-717/skills --skill '*' -a claude-code
 ```
-
-Supported agents include Claude Code, Cursor, Codex, GitHub Copilot, Gemini CLI, and 70+ more. Use `npx skills add psam-717/skills --list` to discover available skills interactively.
 
 ### Install globally (available across all projects)
 
@@ -62,68 +63,38 @@ npx skills add psam-717/skills --list
 
 ## Skills
 
-### 🔍 Code Quality
+All skills in this public repo live under `skills/workflow/` — general engineering workflows that
+apply to any project, written to be portable across agents.
 
 | Skill | What it does |
 |---|---|
-| **code-breakdown** | Thorough, beginner-friendly explanation of an entire codebase. Reads every file and walks through structure, data flow, and key code. |
-| **code-review-debugger** | Full codebase review and debugging session. Finds bugs, security issues, logic errors, and quality problems — presents a report for approval before touching anything. |
-| **security-auditor** | Proactive vulnerability audit. Scans for injection, auth flaws, secrets exposure, dependency risks, and data validation gaps. Prioritized report → approved surgical fixes. |
-| **web-vulnerability-analysis** | Paste a website URL → full security analysis. Detects the stack, discovers API endpoints, tests for missing auth & CORS flaws, extracts exposed PII/financial data, and produces a severity-rated vulnerability report (read-only reconnaissance). |
-| **master-reviewer** | Three-round master review loop on an open GitHub PR: review → wait for “tackled” → verify → deeper pass. Uses the agent’s built-in review skill when available; ends with merge go-ahead or blockers. |
-
-### 🧪 Testing
-
-| Skill | What it does |
-|---|---|
-| **tdd-enforcer** | Strict test-driven development cycle: writes failing tests first → waits for confirmation → writes minimal implementation → refactors. Adapts to any language/framework. |
-
-### 🗄️ Data
-
-| Skill | What it does |
-|---|---|
-| **db-schema** | Designs, extends, and reviews database schemas for Python backends. Handles tables, columns, relationships, indexes, and migrations — adapts to your stack. |
-
-### 📦 Releases & Docs
-
-| Skill | What it does |
-|---|---|
-| **py-publish** | Full Python package release pipeline: version bump → build → TestPyPI → confirmation gate → PyPI → GitHub release. |
-| **docs-generator** | Keeps project documentation current. Updates READMEs to reflect code changes, audits stale comments (never adds unsolicited comments). |
-
-### 🔧 Git Workflow
-
-| Skill | What it does |
-|---|---|
-| **git-auto-committer** | Scans for modified/untracked files, generates meaningful commit messages, stages and commits each file individually. Optional branch creation + PR. Works in interactive and cron/automated modes. |
-| **granular-commits-pr** | Commits every changed file individually with conventional commit messages, creates a fresh feature branch, pushes, and opens a structured PR. |
-
-### 📋 Planning
-
-| Skill | What it does |
-|---|---|
-| **feature-intake-and-plan** | Guides new feature development from idea to build-ready plan. Structures requirements, identifies constraints, breaks work into actionable tasks, and produces a spec + implementation plan. |
-| **feature-intake-plan-loop** | Agentic loop around feature-intake-and-plan: autonomously iterates Sense → Plan → Act → Evaluate cycles until the plan converges on a build-ready PLAN.md, then hands off to execution. |
-| **changelog-unreleased-workflow** | Manages changelog entries for unreleased work. Tracks in-progress changes, formats conventional commit logs, and prepares release notes. |
-
-### 🗣️ Communication
-
-| Skill | What it does |
-|---|---|
-| **less-technical** | Rewrites a technical answer for a smart layman: one-sentence bottom line, plain words, a concrete picture, and a single next action — without changing the facts. |
+| **changelog-unreleased-workflow** | Maintain `CHANGELOG.unreleased.md` on any project: read a PR, add entries, open a separate changelog PR. |
+| **code-breakdown** | Beginner-friendly walkthrough of an entire codebase — structure, data flow, key code. |
+| **code-review-debugger** | Full codebase review and debugging session; reports bugs first and fixes only approved ones. |
+| **db-schema** | Designs, extends and reviews database schemas and migrations, adapting to the project stack. |
+| **docs-generator** | Keeps README and inline comments in sync with the code. |
+| **feature-intake-and-plan** | Turns a feature idea into a build-ready PLAN.md through structured decision rounds (includes optional autonomous loop mode). |
+| **granular-commits-pr** | One conventional commit per changed file → fresh branch → structured PR (interactive or unattended). |
+| **less-technical** | Rewrites a technical answer in plain language without changing the facts. |
+| **master-reviewer** | Three-round PR review loop with auto-submitted reviews and a merge gate. |
+| **post-pr-merge** | Generic post-merge verification: merge proof, tests, deploy/live check, hygiene and report. |
+| **py-publish** | Python package release pipeline: version bump → build → TestPyPI → user gate → PyPI → GitHub release. |
+| **qa-feedback-cycle** | Hand-reported QA findings: verify first, batch, then fix with reviewable PRs. |
+| **security-auditor** | Focused codebase security audit with a prioritised report and approved surgical fixes. |
+| **tdd-enforcer** | Strict red-green-refactor test-driven development cycle. |
+| **web-vulnerability-analysis** | Full web pentest: recon, auth, injection, access control, exploitation and severity-rated report. |
 
 ---
 
 ## Usage
 
-These skills are designed for AI coding agents (Hermes, Claude Code, Codex, Cursor, Goose, Grok, etc.). Each skill is a self-contained `SKILL.md` with a YAML frontmatter description and numbered workflow phases.
+Each skill is a self-contained directory (`SKILL.md` plus any `references/`, `scripts/`,
+`templates/`). Load it and say what you need:
 
-To use a skill after installing (or after cloning this repo into your agent’s skills directory), load it and say what you need:
-
-> "Run `security-auditor` on this project"  
-> "`tdd-enforcer` — write tests for the auth module"  
-> "`py-publish` — bump to v1.2.0 and release"  
-> "`/master-reviewer` on PR #8"  
+> "Run `security-auditor` on this project"
+> "`tdd-enforcer` — write tests for the auth module"
+> "`py-publish` — bump to v1.2.0 and release"
+> "`/master-reviewer` on PR #8"
 > "Analyze this URL for vulnerabilities: https://example.com"
 
 ## Structure
@@ -133,33 +104,28 @@ skills/
 ├── README.md
 ├── package.json
 ├── .claude-plugin/plugin.json
-├── changelog-unreleased-workflow/SKILL.md
-├── code-breakdown/SKILL.md
-├── code-review-debugger/SKILL.md
-├── db-schema/SKILL.md
-├── docs-generator/SKILL.md
-├── feature-intake-and-plan/SKILL.md
-├── git-auto-committer/SKILL.md
-├── granular-commits-pr/SKILL.md
-├── master-reviewer/SKILL.md
-├── py-publish/SKILL.md
-├── security-auditor/SKILL.md
-├── tdd-enforcer/SKILL.md
-└── web-vulnerability-analysis/SKILL.md
-    └── references/easevote-case-study.md
+└── workflow/
+    ├── changelog-unreleased-workflow/SKILL.md
+    ├── code-breakdown/SKILL.md
+    ├── code-review-debugger/SKILL.md
+    ├── db-schema/SKILL.md
+    ├── docs-generator/SKILL.md
+    ├── feature-intake-and-plan/SKILL.md
+    ├── granular-commits-pr/SKILL.md
+    ├── less-technical/SKILL.md
+    ├── master-reviewer/SKILL.md
+    ├── post-pr-merge/SKILL.md
+    ├── py-publish/SKILL.md
+    ├── qa-feedback-cycle/SKILL.md
+    ├── security-auditor/SKILL.md
+    ├── tdd-enforcer/SKILL.md
+    └── web-vulnerability-analysis/SKILL.md
 ```
 
 ## Updating
 
-Pull the latest version of any installed skill:
-
 ```bash
 npx skills update
-```
-
-Or update a single skill by name:
-
-```bash
 npx skills update tdd-enforcer
 ```
 
@@ -171,4 +137,4 @@ npx skills remove tdd-enforcer
 
 ## License
 
-Private collection — personal use unless you open the repo to collaborators.
+MIT — personal collection.

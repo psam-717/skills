@@ -22,8 +22,16 @@ replaces the existing entry point. Verification happens in an isolated venv at
 `~/.sandbox/<package>/<version>/`, and the installed copy keeps working the whole time.
 
 Sandbox lifecycle, the three verification levels (L1 mechanical · L2 agent-level · L3 raw protocol), the
-tool-coverage gate and the Windows invocation rules live in the `release-sandbox-verification` skill —
+tool-coverage gate and the OS-specific invocation rules live in the `release-sandbox-verification` skill —
 load it before verifying anything.
+
+## Platform notes (read first)
+
+Every command block is labelled by operating system — **Windows (PowerShell)** or
+**macOS / Linux (bash, zsh)**. Use only the block matching the machine you are on; never mix the
+two syntaxes. Windows-specific release pitfalls (SRE module mismatch, `uv tool install` vs pipx,
+`taskkill` in MSYS/git-bash, editable dev installs) are in `references/release-windows-pitfalls.md`;
+the full OS comparison table is under "OS shell rules" at the end of this skill.
 
 ## 🚨 Docs sync FIRST — step zero of every release
 
@@ -52,11 +60,18 @@ release. Follow every phase in strict order.
 
 ---
 
-## Windows-Specific Release Details
+## Platform-specific release details
+
+### Windows only
 
 For Windows-specific release pitfalls (SRE module mismatch breaking builds,
 uv tool install as pipx replacement, taskkill in MSYS/git-bash, editable
 install for dev, and more), see `references/release-windows-pitfalls.md`.
+
+### macOS / Linux
+
+No extra release steps: use the bash/zsh blocks throughout this skill and the OS table at the end.
+The build and publish commands (`python -m build`, `twine`) are the same on every platform.
 
 For publishing with psamvault-stored PyPI tokens (zero-knowledge approach —
 no `.pypirc` file on disk), see `references/publishing-with-psamvault-credentials.md`.
@@ -233,7 +248,7 @@ the project uses) to reflect the current state of the package:
 5. **If there are uncommitted code changes**, commit them one file per commit:
    Run `git status --short` to check for modified/new/deleted files.
    If non-empty, load the `granular-commits-pr` skill with
-   `skill_view(name="granular-commits-pr")` and follow its workflow to commit
+   Load the `granular-commits-pr` skill and follow its workflow to commit
    each modified/new/deleted file individually with conventional commit messages.
    Do NOT batch all changes into a single "release: prepare" commit — granular
    commits preserve history and make the changelog clear.
@@ -309,7 +324,12 @@ field under `[project]`. Do not touch any other field.
 - If `dist/` **already exists**: delete its contents before building to avoid
   stale artifacts:
   ```bash
-  rm -rf dist/*  # POSIX
+  # macOS / Linux (bash, zsh)
+  rm -rf dist/*
+  ```
+  ```powershell
+  # Windows (PowerShell)
+  Remove-Item dist/* -Recurse -Force
   ```
 
 ### 2.2 — Build the Package
@@ -633,7 +653,7 @@ When the package is ready for public use, un-yank the latest version:
 > **Recommendation:** Always yank, never delete. Releases are cheap — deleting
 > creates permanent problems for no gain.
 
-## Shell rules — Windows · macOS · Linux
+## OS shell rules — Windows vs macOS / Linux
 
 Release commands are frequently written POSIX-style and then fail on a Windows shell (or vice versa). Same
 intent, different syntax — plus one genuine platform difference.

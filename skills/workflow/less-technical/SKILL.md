@@ -73,6 +73,22 @@ Only when the detail is needed to act, add a clearly separated block:
 
     For reference: <paths, numbers, identifiers, or the technical summary>
 
+## When the subject is a review comment
+
+A comment on a PR mixes three things that must stay separate in the plain
+version, in this order:
+
+1. **What the person observed** — a run, a measurement, a reproduction. Report it
+   as fact only if they did it.
+2. **What they explicitly did not test** — "still applies" is not "works". Say so
+   in the same sentence as the result, never in a later caveat.
+3. **Their objection or ask** — a question, a blocker, or a request to change a
+   policy. Name which; the next action depends on it.
+
+If their wording uses a term that sounds broader than it is (a status word in a
+log or receipt), decode it before explaining the objection. A reader who takes
+"partial" to mean "some files came back" will misread the whole thread.
+
 ## Word rules
 
 - One idea per sentence; aim for under 20 words.
@@ -106,6 +122,7 @@ unclear, replace the analogy instead of adding explanation.
 
 ## Check before sending
 
+- [ ] Observed, inferred and untested are visibly separate (review comments)
 - [ ] First line answers "what does this mean for me?"
 - [ ] Every remaining technical term is glossed once, or moved to the reference line
 - [ ] Numbers, names and risk direction match the source
