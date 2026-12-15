@@ -46,8 +46,18 @@ gh pr view <N> --json state,mergedAt,mergeCommit --jq '{state, mergedAt, mergeCo
 git merge-base --is-ancestor <mergeCommit> origin/main && echo IN-MAIN || echo NOT-IN-MAIN
 ```
 
-Faster for a whole repo: `python $HERMES_HOME/scripts/prune-merged-branches.py <repo> --verify-main`
-lists every merged PR whose merge commit is not an ancestor of `origin/main` (writes nothing).
+Faster for a whole repo — read-only, no branch cleanup script (that script is a write tool unless
+`--dry-run` is passed; it has no `--verify-main` flag):
+
+```bash
+gh pr list --state merged --limit 30 --json number,mergeCommit,url \
+  --jq '.[] | "\(.number) \(.mergeCommit.oid // "")"' |
+while read -r n sha; do
+  [ -z "$sha" ] && continue
+  git merge-base --is-ancestor "$sha" origin/main && echo "PR #$n in main" \
+    || echo "PR #$n NOT IN MAIN ($sha)"
+done
+```
 
 Never start from "trust me it merged" — verify server-side first. **`state=MERGED` is NOT proof it is in `main`:** a PR merges into whatever base it points at, so a chained PR whose base was already merged lands on a side branch and the UI still says MERGED. Only the ancestor check (or an explicit diff of main vs the branch) proves it. The `git merge-base --is-ancestor` line above is the one that catches it — run it for EVERY merged PR, not just the first.
 
@@ -129,12 +139,14 @@ git push origin --delete <feature> <changelog-branch>
   tip is already an ancestor of `origin/main` **and** for which `gh` reports a MERGED PR with no OPEN
   one — everything else is reported and left alone. (Lesson, 2026-09-11: a branch was deleted on the
   strength of a spoken "merged" while the PR was still OPEN, closing a mergeable PR.)
-- **Never offer `prune-merged-branches.py` as an unknown flag.** It reads only `--dry-run` and non-flag
-  args: `--help` is silently ignored, so the tool treats it as a REAL run against `DEFAULT_REPOS`
+- **`prune-merged-branches.py` is a write tool, not a verification command.** Its only read-only mode is
+  `--dry-run`; it does NOT support `--verify-main` or any other flag. Unknown flags (including `--help`)
+  are silently ignored, so the tool treats the invocation as a REAL run against `DEFAULT_REPOS`
   (three repos) and starts deleting remote branches. Run `--dry-run` first, always; pass the repo path
   explicitly when the repo is not one of the defaults (`psamvault-cli` is NOT). Branches it deletes are
   provably merged (tip in `origin/main` + a MERGED PR + no OPEN PR), so nothing is lost — but the write
-  is not the one you asked for, and it is reported to the user as unintended.
+  is not the one you asked for, and it is reported to the user as unintended. For merge verification
+  use the `git merge-base --is-ancestor` loop in Step 1 — never this script.
 - Merged branches pile up silently where `delete_branch_on_merge=false` — 31 stale remote branches in
   psamvault-cli at the guardrail merge. Prune them as part of this flow, not as a someday-cleanup.
 - Confirm the changelog entries landed; if not, run the catch-up flow (changelog-unreleased-workflow Flow B). **Verify by grepping the section heading in the file on main** — "changelog PR merged" is NOT proof (a changelog PR based on the code branch merges into that branch; if the code branch already merged to main, the entries strand).
