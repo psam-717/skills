@@ -36,7 +36,9 @@ Identify:
 `*.freezed.dart`, `pubspec.lock`, `venv/`, `cli_venv/`, `mcp_venv/`, `.pytest_cache/`,
 `*.egg-info/`, `*.pyc`, `*.min.js`. Honour the user's explicit exclusions exactly.
 
-Note any files that are already **staged** (a non-space first column in `git status --short`).
+Note any files that are already **staged**: entries whose first column in `git status --short`
+is a letter (`M`/`A`/`D`/`R`/`C`/`U`) — not a space, and not `?` or `!`. Untracked files show `??`
+and are **not** staged; do not treat them as pre-staged work.
 Do **not** run `git reset` yet: it clears the user's index — including partial staging — even if
 they later cancel, and in unattended mode it would let pre-staged work be committed without
 review. Clearing the index is decided with the user in Step 1.5 (or blocks an unattended run).
@@ -174,13 +176,12 @@ Handle each scenario:
 
 ### Step 5: Open the PR (only when the rules in Step 2 call for one)
 
-Write the body to a file and pass `--body-file` — a quoted body containing backticks gets
-command-substituted and silently mutilated:
-
-Write the body to a native path for your OS, then pass it with `--body-file`:
+Write the body to a native path for your OS, then pass it with `--body-file` — a quoted body
+containing backticks gets command-substituted and silently mutilated:
 
 - **macOS / Linux:** `BODY=$(mktemp)` (e.g. `/tmp/pr-body.md`)
 - **Windows (PowerShell):** `$BODY = Join-Path $env:TEMP 'pr-body.md'` (e.g. `C:\Users\...\AppData\Local\Temp\pr-body.md`)
+- **Windows (Git Bash):** `BODY="$(cygpath -m "$TEMP")/pr-body.md"` — do **not** use `mktemp` in Git Bash: it returns an MSYS `/tmp/...` path that native `gh` cannot read
 
 ```bash
 gh pr create --base main --head feat/<name> \
@@ -189,8 +190,8 @@ gh pr create --base main --head feat/<name> \
   --assignee <the user's login> --add-reviewer <maintainer login>
 ```
 
-Never pass an MSYS `/tmp/...` path to native `gh` on Windows — it cannot see that file and PR
-creation fails or reads the wrong path.
+Never pass an MSYS `/tmp/...` path (from Git Bash `mktemp`, `/tmp/...`) to native `gh` on
+Windows — it cannot see that file and PR creation fails or reads the wrong path.
 
 Body shape the user expects:
 
