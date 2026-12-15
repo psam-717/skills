@@ -39,9 +39,12 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
 
 ### Flow A — the user opens a PR with code changes (recommended)
 
-1. **Read the PR** — use `gh pr view <N> --json headRefName,baseRefName,isCrossRepository` and
-   `gh pr diff <N>` to understand the change and learn the code branch's name and whether it
-   lives in this repo or in a fork. Do not guess from the title alone.
+1. **Read the PR and check for changelog overlap** — use `gh pr view <N> --json headRefName,baseRefName,isCrossRepository,files`
+   and `gh pr diff <N>` to understand the change, learn the code branch's name and whether it
+   lives in this repo or in a fork, and run `gh pr diff <N> --name-only | grep -x CHANGELOG.unreleased.md`.
+   **If the code PR already edits `CHANGELOG.unreleased.md`, do not open a competing changelog
+   PR** — review its entries, report gaps as a comment on the code PR, or wait for the merge and
+   use Flow B for anything missing. (Otherwise the two PRs conflict when either merges.)
 2. **Decide the changelog PR's base first** — the branch you create must start from the same
    commit as that base:
    - **Target the code branch** (`--base <code-branch>`) only when `isCrossRepository` is
@@ -54,9 +57,10 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
      The changelog PR must be merged FIRST; merging the code PR first strands the changelog on
      the closed feature branch (see Pitfalls 2–3).
    - **Target `main` directly** when `isCrossRepository` is `true` (fork PR — `--base
-     <code-branch>` is rejected), or when the two files are disjoint and the user prefers main.
-     Merge order then stops mattering and there is no stranding risk, at the cost of the changelog
-     not riding in with the code commit. Fetch remote main and branch from it:
+     <code-branch>` is rejected — **only after the overlap check in step 1 passes**), or when
+     the two files are disjoint and the user prefers main. Merge order then stops mattering and
+     there is no stranding risk, at the cost of the changelog not riding in with the code commit.
+     Fetch remote main and branch from it:
      ```bash
      git fetch origin main
      git switch -c feat/changelog-pr-<N> FETCH_HEAD
@@ -65,7 +69,9 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
    `main` target. Never cut a main-based branch and then target the code branch, or a code-based
    branch and then target `main` without rebuilding it (Pitfall 3).
 3. **Update `CHANGELOG.unreleased.md`** — add entries under the right section headers, following
-   the file's existing style and deduplicating anything already recorded.
+   the file's existing style. Deduplicate against both the checked-out file **and** the code
+   PR's own changelog diff (`gh pr diff <N> -- CHANGELOG.unreleased.md`) so entries the code PR
+   already added (especially from a fork) are not written again.
 4. **Commit and push:**
    ```bash
    git add CHANGELOG.unreleased.md
@@ -82,8 +88,8 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
 
 ### Flow B — the code already merged; catch up
 
-1. `git fetch origin`
-2. `git switch -c feat/changelog-pr-<N>-catchup origin/main`
+1. `git fetch origin main`
+2. `git switch -c feat/changelog-pr-<N>-catchup FETCH_HEAD`
 3. Update `CHANGELOG.unreleased.md` with the merged PR's changes, commit, and push.
 4. Open a PR targeting `main`.
 
