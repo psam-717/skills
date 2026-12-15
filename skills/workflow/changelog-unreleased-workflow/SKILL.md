@@ -39,27 +39,31 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
 
 ### Flow A — the user opens a PR with code changes (recommended)
 
-1. **Read the PR** — use `gh pr view <N> --json headRefName,baseRefName` and `gh pr diff <N>` to
-   understand the change and learn the code branch's name. Do not guess from the title alone.
-2. **Decide the changelog PR's base first** — the branch you create must start from that same base:
-   - **Target the code branch** (`--base <code-branch>`), so the entries ride into main with the
-     code PR. Create the changelog branch **from the code branch**:
+1. **Read the PR** — use `gh pr view <N> --json headRefName,baseRefName,isCrossRepository` and
+   `gh pr diff <N>` to understand the change and learn the code branch's name and whether it
+   lives in this repo or in a fork. Do not guess from the title alone.
+2. **Decide the changelog PR's base first** — the branch you create must start from the same
+   commit as that base:
+   - **Target the code branch** (`--base <code-branch>`) only when `isCrossRepository` is
+     `false` — GitHub cannot target a fork's branch as a PR base. Fetch the PR head directly so
+     this works even in a single-branch clone or without `origin/<code-branch>`:
      ```bash
-     git fetch origin
-     git switch -c feat/changelog-pr-<N> origin/<code-branch>
+     git fetch origin pull/<N>/head:refs/heads/feat/changelog-pr-<N>
+     git switch feat/changelog-pr-<N>
      ```
      The changelog PR must be merged FIRST; merging the code PR first strands the changelog on
      the closed feature branch (see Pitfalls 2–3).
-   - **Target `main` directly** when the two files are disjoint — merge order then stops mattering
-     and there is no stranding risk, at the cost of the changelog not riding in with the code
-     commit. Create the changelog branch **from `origin/main`**:
+   - **Target `main` directly** when `isCrossRepository` is `true` (fork PR — `--base
+     <code-branch>` is rejected), or when the two files are disjoint and the user prefers main.
+     Merge order then stops mattering and there is no stranding risk, at the cost of the changelog
+     not riding in with the code commit. Fetch remote main and branch from it:
      ```bash
-     git fetch origin
-     git switch -c feat/changelog-pr-<N> origin/main
+     git fetch origin main
+     git switch -c feat/changelog-pr-<N> FETCH_HEAD
      ```
-   Offer the choice and use whichever the user prefers. Never cut a main-based branch and then
-   target the code branch, or a code-based branch and then target `main` without rebuilding it
-   (Pitfall 3).
+   Offer the choice for same-repo PRs and use whichever the user prefers; for fork PRs use the
+   `main` target. Never cut a main-based branch and then target the code branch, or a code-based
+   branch and then target `main` without rebuilding it (Pitfall 3).
 3. **Update `CHANGELOG.unreleased.md`** — add entries under the right section headers, following
    the file's existing style and deduplicating anything already recorded.
 4. **Commit and push:**
