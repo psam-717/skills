@@ -37,8 +37,8 @@ Identify:
 `*.egg-info/`, `*.pyc`, `*.min.js`. Honour the user's explicit exclusions exactly.
 
 Note any files that are already **staged**: entries whose first column in `git status --short`
-is a letter (`M`/`A`/`D`/`R`/`C`/`U`) — not a space, and not `?` or `!`. Untracked files show `??`
-and are **not** staged; do not treat them as pre-staged work.
+is a letter (`M`/`A`/`D`/`R`/`C`/`T`/`U`) — not a space, and not `?` or `!`. Untracked files show
+`??` and are **not** staged; do not treat them as pre-staged work.
 Do **not** run `git reset` yet: it clears the user's index — including partial staging — even if
 they later cancel, and in unattended mode it would let pre-staged work be committed without
 review. Clearing the index is decided with the user in Step 1.5 (or blocks an unattended run).
