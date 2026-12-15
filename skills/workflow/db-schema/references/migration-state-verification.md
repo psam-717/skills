@@ -180,15 +180,36 @@ that branch goes in.
 ## 6. Probing a deployed app whose database is external
 
 When the platform holds the URL as a secret and the database lives elsewhere (Fly + Neon is the
-usual shape), read it from the running machine into a probe instead of asking for it:
+usual shape), never print the connection string into command output or the transcript. Prefer
+running the probe on the machine that already has the env var, passing the script inline:
 
 ```bash
-fly ssh console -a <app> -C "node -e \"process.stdout.write(process.env.DATABASE_URL)\""
+B64=$(base64 -w0 scripts/_mig-probe.mjs)   # macOS: base64 -i scripts/_mig-probe.mjs
+fly ssh console -a <app> -C "node -e \"eval(Buffer.from('$B64','base64').toString())\""
 ```
 
-Capture that value into the probe's environment — never echo it — and run the probe locally; Neon
-and Fly Postgres accept public TLS connections. Run it from the repo so `require('postgres')`
-resolves, or set `NODE_PATH=<repo>/node_modules` when the script lives in a scratch directory.
+The probe script reads `DATABASE_URL` from its own process environment and prints only schema
+metadata — never the URL. If you must run the probe locally instead, capture the URL silently
+inside a command substitution; **never** run
+`node -e "process.stdout.write(process.env.DATABASE_URL)"` as a standalone command, because it
+prints the full connection string with credentials into the output:
+
+```bash
+# bash: captured into the child env only, not printed
+DATABASE_URL=$(fly ssh console -a <app> -C "node -e \"process.stdout.write(process.env.DATABASE_URL)\"") \
+  node scripts/_mig-probe.mjs
+```
+
+```powershell
+# Windows PowerShell: same rule — command substitution captures without printing
+$env:DATABASE_URL = (fly ssh console -a <app> -C "node -e ""process.stdout.write(process.env.DATABASE_URL)""")
+node scripts/_mig-probe.mjs
+Remove-Item Env:DATABASE_URL   # after probing; never echo the value
+```
+
+Never echo `$DATABASE_URL`, log it, or leave it exported in a shared shell. Neon and Fly Postgres
+accept public TLS connections. Run the probe from the repo so `require('postgres')` resolves, or
+set `NODE_PATH=<repo>/node_modules` when the script lives in a scratch directory.
 
 `fly ssh console -C` executes the command directly with no shell, so `cd /app && …` fails with
 `executable file not found`: pass a single `node -e "…"`, or base64-encode a longer script and run
