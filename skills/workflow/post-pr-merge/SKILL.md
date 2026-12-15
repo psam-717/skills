@@ -51,14 +51,14 @@ git merge-base --is-ancestor <mergeCommit> origin/main && echo IN-MAIN \
 ```
 
 Faster for a whole repo — read-only, no branch cleanup script (that script is a write tool unless
-`--dry-run` is passed; it has no `--verify-main` flag). Sort by `updated-desc` (a just-merged PR
-is updated at merge time; the default order is by creation date, which can miss long-lived PRs):
+`--dry-run` is passed; it has no `--verify-main` flag). Use the REST pulls list sorted by
+`updated` desc (no GitHub search index, so a just-merged PR is not delayed by eventual
+consistency; merging updates the PR's `updated_at`, so recent merges appear first):
 
 ```bash
 git fetch origin main
-gh pr list --state merged --search "is:merged sort:updated-desc" --limit 50 \
-  --json number,mergeCommit,url \
-  --jq '.[] | "\(.number) \(.mergeCommit.oid // "")"' |
+gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=50" \
+  --jq '.[] | select(.merged_at != null) | "\(.number) \(.merge_commit_sha // "")"' |
 while read -r n sha; do
   [ -z "$sha" ] && continue
   git merge-base --is-ancestor "$sha" origin/main && echo "PR #$n in main" \
