@@ -44,7 +44,9 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
    lives in this repo or in a fork, and run `gh pr diff <N> --name-only | grep -x CHANGELOG.unreleased.md`.
    **If the code PR already edits `CHANGELOG.unreleased.md`, do not open a competing changelog
    PR** — review its entries, report gaps as a comment on the code PR, or wait for the merge and
-   use Flow B for anything missing. (Otherwise the two PRs conflict when either merges.)
+   use Flow B for anything missing. (Otherwise the two PRs conflict when either merges.) To see
+   what the code PR wrote, use `gh api repos/<owner>/<repo>/pulls/<N>/files --jq '.[] | select(.filename=="CHANGELOG.unreleased.md") | .patch'`
+   — `gh pr diff` has no path filter.
 2. **Decide the changelog PR's base first** — the branch you create must start from the same
    commit as that base:
    - **Target the code branch** (`--base <code-branch>`) only when `isCrossRepository` is
@@ -69,9 +71,9 @@ Adapt file names if the project uses a different convention (e.g. `CHANGELOG.md`
    `main` target. Never cut a main-based branch and then target the code branch, or a code-based
    branch and then target `main` without rebuilding it (Pitfall 3).
 3. **Update `CHANGELOG.unreleased.md`** — add entries under the right section headers, following
-   the file's existing style. Deduplicate against both the checked-out file **and** the code
-   PR's own changelog diff (`gh pr diff <N> -- CHANGELOG.unreleased.md`) so entries the code PR
-   already added (especially from a fork) are not written again.
+   the file's existing style. Deduplicate against the checked-out file. Do not try to merge
+   around entries the code PR already added: if the code PR touches `CHANGELOG.unreleased.md`,
+   step 1 stopped here instead (no competing changelog PR is opened).
 4. **Commit and push:**
    ```bash
    git add CHANGELOG.unreleased.md
