@@ -51,14 +51,19 @@ git merge-base --is-ancestor <mergeCommit> origin/main && echo IN-MAIN \
 ```
 
 Faster for a whole repo — read-only, no branch cleanup script (that script is a write tool unless
-`--dry-run` is passed; it has no `--verify-main` flag). Use the REST pulls list sorted by
-`updated` desc (no GitHub search index, so a just-merged PR is not delayed by eventual
-consistency; merging updates the PR's `updated_at`, so recent merges appear first):
+`--dry-run` is passed; it has no `--verify-main` flag). Use a GraphQL `pullRequests(states: MERGED,
+orderBy: UPDATED_AT DESC)` query: merged-only filtering happens server-side (closed-unmerged PRs
+cannot crowd the page) and it does not depend on the eventually consistent search index:
 
 ```bash
 git fetch origin main
-gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=50" \
-  --jq '.[] | select(.merged_at != null) | "\(.number) \(.merge_commit_sha // "")"' |
+OWNER=$(gh repo view --json owner --jq .owner.login)
+NAME=$(gh repo view --json name --jq .name)
+gh api graphql -F owner="$OWNER" -F name="$NAME" -f query='
+query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
+  pullRequests(states:MERGED, first:50, orderBy:{field:UPDATED_AT,direction:DESC}){
+    nodes{number mergeCommit{oid}}}}}
+' --jq '.data.repository.pullRequests.nodes[] | "\(.number) \(.mergeCommit.oid // "")"' |
 while read -r n sha; do
   [ -z "$sha" ] && continue
   git merge-base --is-ancestor "$sha" origin/main && echo "PR #$n in main" \
