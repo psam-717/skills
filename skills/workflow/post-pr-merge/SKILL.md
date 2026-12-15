@@ -40,26 +40,33 @@ This is the generic skill. Project-specific deep details live in sibling skills 
 
 ## Step 1 — Confirm the merge really landed
 
+Fetch first — a just-merged commit is often absent from a stale local `origin/main`:
+
 ```bash
+git fetch origin main
 gh pr view <N> --json state,mergedAt,mergeCommit --jq '{state, mergedAt, mergeCommit: .mergeCommit.oid}'
 # expect state=MERGED + recent mergedAt
-git merge-base --is-ancestor <mergeCommit> origin/main && echo IN-MAIN || echo NOT-IN-MAIN
+git merge-base --is-ancestor <mergeCommit> origin/main && echo IN-MAIN \
+  || echo "NOT AN ANCESTOR — verify content before calling stranded (cherry-pick/squash recovery)"
 ```
 
 Faster for a whole repo — read-only, no branch cleanup script (that script is a write tool unless
-`--dry-run` is passed; it has no `--verify-main` flag):
+`--dry-run` is passed; it has no `--verify-main` flag). Sort by `updated-desc` (a just-merged PR
+is updated at merge time; the default order is by creation date, which can miss long-lived PRs):
 
 ```bash
-gh pr list --state merged --limit 30 --json number,mergeCommit,url \
+git fetch origin main
+gh pr list --state merged --search "is:merged sort:updated-desc" --limit 50 \
+  --json number,mergeCommit,url \
   --jq '.[] | "\(.number) \(.mergeCommit.oid // "")"' |
 while read -r n sha; do
   [ -z "$sha" ] && continue
   git merge-base --is-ancestor "$sha" origin/main && echo "PR #$n in main" \
-    || echo "PR #$n NOT IN MAIN ($sha)"
+    || echo "PR #$n NOT AN ANCESTOR — verify content before calling stranded ($sha)"
 done
 ```
 
-Never start from "trust me it merged" — verify server-side first. **`state=MERGED` is NOT proof it is in `main`:** a PR merges into whatever base it points at, so a chained PR whose base was already merged lands on a side branch and the UI still says MERGED. Only the ancestor check (or an explicit diff of main vs the branch) proves it. The `git merge-base --is-ancestor` line above is the one that catches it — run it for EVERY merged PR, not just the first.
+Never start from "trust me it merged" — verify server-side first. **`state=MERGED` is NOT proof it is in `main`:** a PR merges into whatever base it points at, so a chained PR whose base was already merged lands on a side branch and the UI still says MERGED. Only the ancestor check (or an explicit diff of main vs the branch) proves it. The `git merge-base --is-ancestor` line above is the one that catches it — run it for EVERY merged PR, not just the first. **An ancestor failure is a candidate, not proof of stranding:** after a cherry-pick or squash re-landing the merge commit stays off main forever — verify the content is missing (pitfall 11) before reporting it stranded.
 
 **A merge contains only the commits that existed when it ran.** Anything pushed to that branch
 afterwards stays on the branch and is not on `main`, however finished it looks:
